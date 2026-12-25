@@ -1,0 +1,103 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{amsmath,graphicx,booktabs,url}
+\begin{document}
+\title{Tracking Error and Voltage Variation in DC Motor Speed Control Under Sensor Noise}
+\author{RoyEngineer\\Simulation study $\cdot$ MATLAB and Simulink}
+\maketitle
+\begin{abstract}
+A controller that tracks a speed command closely can still demand rapid changes in voltage. Across 100 paired noise realizations, particle swarm tuning reduced median integrated absolute error by 4.5\% while increasing median total voltage variation by 94.2\% relative to a reference PID. A single-move predictive controller produced the smoothest voltage but tracked more slowly. These results apply to the specified tunings and simulated plant.
+\end{abstract}
+\section{Question and scope}
+For a noisy speed loop, how much control activity accompanies a reduction in tracking error? The educational motor model in \cite{ctms} supplies a common plant. Particle swarm optimization (PSO) searches the gains offline \cite{pso}. Model predictive control (MPC) instead predicts the effect of commands online \cite{mpc}. Both PID designs share the same structure, so differences between them arise from gains.
+\section{Motor and sampling}
+With speed $\omega$, current $i$, voltage $u$ and opposing torque $\tau$, the balances are
+\begin{align}
+J\dot\omega &= K_t i-b\omega-\tau,\\
+L\dot i &= u-Ri-K_e\omega .
+\end{align}
+In SI units, $J=0.01$, $b=0.1$, $L=0.5$, $R=1$ and $K_t=K_e=0.01$. Eliminating current at zero load and zero initial conditions yields
+\begin{equation}
+G(s)=\frac{K_t}{(Js+b)(Ls+R)+K_tK_e}
+=\frac{2}{s^2+12s+20.02}.
+\end{equation}
+A constant speed of 1 rad/s requires 10 A and 10.01 V at equilibrium. A load of 0.04 N\,m adds 4 A and 4 V. This motivates separate tests for loading and a reduced 12 V supply. The model has no current limit. Exact zero-order hold discretization uses the matrix exponential with $h=0.01$ s. Each trial starts at rest and records 600 samples.
+\section{Control laws}
+\subsection{PID with filtered derivative}
+For measured speed $z_k$ and error $e_k=r_k-z_k$, define
+\begin{align}
+d_k&=(T_f d_{k-1}+z_k-z_{k-1})/(T_f+h),\\
+v_k&=K_p e_k+I_k-K_d d_k.
+\end{align}
+The command clips $v_k$ to the symmetric supply bound. The integral state increases by $h K_i e_k$ unless the error would drive the output further into saturation. Differentiating measured speed avoids a derivative kick on setpoint steps. MATLAB's \texttt{pidtune} with a target crossover of 10 rad/s supplies the baseline gains. Both designs use $T_f=18.335$ ms.
+\begin{table}[h]
+\centering\caption{Fixed gains after tuning}
+\begin{tabular}{lrrr}\toprule
+Design & $K_p$ & $K_i$ & $K_d$\\\midrule
+Reference PID &64.058&184.763&3.546\\
+PSO-PID &150.747&500.000&6.517\\\bottomrule
+\end{tabular}
+\end{table}
+\subsection{Gain search}
+A swarm of 32 candidates runs for 40 evaluations per particle on the nominal load pulse (S02). One particle starts at the baseline. The others start uniformly in $[5,160]\times[10,500]\times[0,10]$. Velocity retains 0.68 of its previous value and adds independently randomized personal and global attraction terms, both with coefficient 1.5. Positions clip at the bounds. The objective is
+\begin{equation}
+h\sum_k |r_k-\omega_k|+0.0003\sum_k|u_k-u_{k-1}|,
+\end{equation}
+where $u_{-1}=0$. The voltage penalty is a design choice. The objective fell from 0.3443 to 0.3119. The integral gain reached its upper bound, so this search provides no evidence of an unconstrained optimum.
+\subsection{Single-move MPC}
+A discrete observer augments speed and current with a constant opposing torque. Its prediction update is $\hat x_{k+1}=A\hat x_k+B u_k+K(z_k-C\hat x_k)$ with poles 0.84, 0.90 and 0.94. Only speed is measured. For one voltage $v$ held over 50 predicted samples, stacked speeds equal $H\hat x_k+Dv$, where row $j$ of $H$ is $CA^j$ and $D_j=\sum_{i=0}^{j-1}CA^iB$. The cost is
+\begin{equation}
+\|H\hat x_k+Dv-\mathbf{1}r_k\|^2+0.0005(v-u_{k-1})^2 .
+\end{equation}
+Setting its derivative to zero and clipping the scalar minimizer gives the constrained command. The target is held constant without preview. Only the first sample is applied before recomputing. This restriction reduces flexibility compared with multiple independent future moves.
+\section{Evaluation}
+The primary metric is integrated absolute error (IAE) against true simulated speed. Total variation (TV) sums absolute voltage increments. TV measures command movement, not energy. The voltage bound is 24 V except in S07. S08 and S10 delay the command by one sample. S10 combines S02, S04, S05, S06 and S08. Each controller faces the same draws.
+\begin{table}[t]
+\centering\caption{IAE in radians. S09 reports medians.}
+\begin{tabular}{llrrr}\toprule
+ID & Input or change & PID & PSO-PID & MPC\\\midrule
+01 & Unit step & .2324 & .2185 & .2864\\
+02 & Load pulse (training) & .3161 & .2694 & .4805\\
+03 & Sinusoidal target & .7478 & .4565 & 1.1361\\
+04 & Speed noise & .2371 & .2283 & .2905\\
+05 & $R$ up 30\% & .2429 & .2339 & .3334\\
+06 & $J$ up 50\% & .2625 & .2533 & .3013\\
+07 & 12 V limit & .4371 & .4332 & .4340\\
+08 & 10 ms delay & .2394 & .2284 & .2911\\
+09 & 100 parameter pairs & .2351 & .2213 & .2918\\
+10 & Combined & .3838 & .3544 & .5505\\\bottomrule
+\end{tabular}
+\end{table}
+\begin{figure}[t]
+\includegraphics[width=\linewidth]{load.png}
+\caption{A 0.04 N\,m load applied at 2 s and removed at 4 s. The events cause speed excursions of opposite signs.}
+\end{figure}
+\begin{figure}[t]
+\includegraphics[width=\linewidth]{noise.png}
+\caption{Applied voltage in S04. All loops see the same noisy measurement disturbance. The plot shows a 0.6 s window.}
+\end{figure}
+\section{Results}
+\subsection{Tracking and load recovery}
+In S01, the 10--90\% rise times were 0.31, 0.28 and 0.47 s for PID, PSO-PID and MPC, respectively. Final entries into a 2\% band were 0.49, 0.44 and 0.84 s. PSO-PID reduced IAE by 14.8\% on S02, the trajectory used to choose its gains. A separate closed-loop Simulink implementation of PSO-PID reproduced the MATLAB speed trace within $10^{-8}$ rad/s across all 600 samples. This checks numerical implementation only.
+
+For the unseen reference $0.7+0.3\sin(1.2\pi t)$ rad/s, the reduction relative to PID was 39.0\%. With a 12 V supply, the spread in IAE across all three designs fell below 1\% of the PID value. A larger proportional gain cannot increase applied voltage during saturation.
+\subsection{Parameter uncertainty}
+For independent uniform draws of $R/R_0\in[0.7,1.3]$ and $J/J_0\in[0.5,1.5]$, the empirical 5th--95th percentile IAE intervals were $[0.2105,0.2594]$ for PID, $[0.1925,0.2535]$ for PSO-PID and $[0.2658,0.3295]$ for MPC. PSO-PID achieved lower IAE than PID on all 100 paired draws. Finite sampling cannot certify stability over this region.
+\subsection{Noise sensitivity}
+S04 adds independent zero-mean Gaussian samples with standard deviation 0.005 rad/s. A follow-up test repeated this condition with 100 fresh sequences. PSO-PID lowered IAE relative to PID in all 100 pairs. However, its larger derivative gain amplifies sample-to-sample changes in measured speed. The median TV ratio was 1.94. MPC reduced median TV by 91.8\% relative to PID at the cost of 22.3\% higher median IAE.
+\begin{table}[h]
+\centering\caption{Medians over 100 additional paired noise trials}
+\begin{tabular}{lrr}\toprule
+Controller & IAE (rad) & TV (V)\\\midrule
+PID &0.23703&724.74\\
+PSO-PID &0.22648&1407.21\\
+MPC &0.28984&59.09\\\bottomrule
+\end{tabular}
+\end{table}
+\section{Limitations and conclusion}
+PSO-PID is attractive when tracking dominates the design objective. The low TV of this MPC configuration warrants further testing when rapid voltage changes are costly. The comparison uses one swarm seed and unequal tuning budgets. A stronger follow-up would tune all controllers on identical noisy training cases, vary the voltage penalty and compare at matched TV. A drive model should include current protection, switching and thermal dynamics before making hardware claims.
+\begin{thebibliography}{3}
+\bibitem{ctms} University of Michigan, Motor Speed: System Modeling, Control Tutorials for MATLAB and Simulink. \url{https://ctms.engin.umich.edu/CTMS/index.php?example=MotorSpeed&section=SystemModeling}
+\bibitem{pso} J. Kennedy and R. Eberhart, Particle swarm optimization, Proc. ICNN, 1995. doi: 10.1109/ICNN.1995.488968.
+\bibitem{mpc} S. J. Qin and T. A. Badgwell, A survey of industrial model predictive control technology, Control Engineering Practice, vol. 11, pp. 733--764, 2003. doi: 10.1016/S0967-0661(02)00186-7.
+\end{thebibliography}
+\end{document}

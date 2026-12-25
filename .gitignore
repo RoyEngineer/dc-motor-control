@@ -1,0 +1,8 @@
+slprj/
+*.slxc
+*.asv
+*.aux
+*.log
+preview*.png
+__pycache__/
+*.slx.r*

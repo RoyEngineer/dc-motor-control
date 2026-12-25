@@ -38,7 +38,7 @@ To regenerate the standalone PSO-PID load test, close MotorLoop and run **build_
 - **S01.csv through S10.csv** store the first trial of each scenario. Columns with u and a prefixes give applied volts and armature amps. Speed is in rad/s. The batchSeconds field includes MATLAB overhead and is shared across a batch. It cannot establish real-time feasibility.
 - **gains.csv** lists PID then PSO-PID, with columns Kp, Ki, Kd and Tf. **convergence.csv** records the best objective per iteration.
 - **python verify.py** recomputes IAE and TV from the stored traces and checks paired results using the Python standard library.
-- **python visuals.py** renders the figures and silent video with Pillow, Arial and FFmpeg. Set FONT_REGULAR and FONT_BOLD to local font paths if needed. Run **pdflatex report.tex** twice with IEEEtran to rebuild the report. Narrative values in the report and video describe the supplied run and require updating if the experiment changes.
+- **python visuals.py** renders the figures and silent video with ReportLab, Pillow, Poppler (pdftoppm), Times New Roman and FFmpeg. Set FONT_REGULAR to the Times New Roman .ttf path outside Windows. Use --figures-only to skip video rendering. The report uses the vector files [load.pdf](load.pdf) and [noise.pdf](noise.pdf). Run **pdflatex report.tex** twice with IEEEtran to rebuild the report. Narrative values in the report and video describe the supplied run and require updating if the experiment changes.
 
 ## Scope
 
